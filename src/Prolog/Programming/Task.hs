@@ -94,6 +94,8 @@ import Text.PrettyPrint.Leijen.Text (
   linebreak,
   nest,
   parens,
+  punctuate,
+  semi,
   text,
   vcat,
   vsep,
@@ -403,7 +405,7 @@ resultMsg (Just actual) =
   text "Your"
     <> align
       ( text " submission gives:"
-          <$$> if null actual then text "false" else (vcat . map (text . pack . printUnifier)) actual
+          <$$> if null actual then text "false" else vcat $ punctuate semi $ map (text . pack . printUnifier) actual
       )
 
 nested :: Doc -> Doc
