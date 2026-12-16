@@ -27,6 +27,17 @@ mainTestTimeout: 1000
 # includeTaskDefinitions: filtered
 # includeHiddenDefinitions: filtered
 
+# the stage at which grading stops, so later checks cost nothing (defaults to 'none')
+# 'before-tests': run only the list-pattern check and the search for the required predicates
+# 'before-test-runner': also run the code analysis rules that are due before the tests
+# 'before-after-tests': also run the tests, but neither the rules due after them nor the dead code check
+# 'before-redundant-code': also run the rules due after the tests, but not the dead code check
+# 'none': run every check
+# Take care when cutting off: some later checks assume that the earlier ones passed, so a submission that
+# would have been rejected for its tests can still be accepted here. Use a cut-off only where a partial
+# result is enough, for example for quick feedback during the semester.
+# cutOffChecks: before-test-runner
+
 # whether to allow the use of [H|T] matching on list values, enabled by default (experimental: might not recognize all instances of the pattern)
 # allowListPatternMatching: no
 

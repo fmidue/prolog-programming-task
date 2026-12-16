@@ -7,8 +7,10 @@
 module ConfigSpec where
 
 import Control.Exception (IOException, try)
+import Data.Either (isLeft)
 import Data.Either.Extra (mapLeft)
 import Data.List (isInfixOf, isPrefixOf)
+import Language.Prolog (ProgramClause, consultString)
 import Prolog.Programming.CodeAnalysis.Types (
   CheckStage (..),
   CodeAnalysisConfig (..),
@@ -20,8 +22,8 @@ import Prolog.Programming.CodeAnalysis.Types (
   WithSeverity (WithSeverity),
  )
 import Prolog.Programming.Data (Config)
-import Prolog.Programming.Task (exampleConfig, toInstance, verifyConfig)
-import Prolog.Programming.Types (codeAnalysis, taskConfig)
+import Prolog.Programming.Task (checkTask, exampleConfig, toInstance, verifyConfig)
+import Prolog.Programming.Types (CutOffPoint (..), codeAnalysis, cutOffChecks, taskConfig)
 import Test.Hspec (Spec, describe, it, shouldReturn, shouldSatisfy)
 import qualified Text.RawString.QQ as RS (r)
 
@@ -33,6 +35,42 @@ evaluateVerify config = do
 
 withoutConfigPart :: Config
 withoutConfigPart = "\n" ++ unlines (dropWhile (not . isPrefixOf "---") $ lines exampleConfig)
+
+cutOffTaskConfig :: Config
+cutOffTaskConfig =
+  [RS.r|
+specifications:
+  - 'check([],[])'
+  - 'check([1],[2])'
+------------------------------
+/* Define the predicate check/2, which holds when the second list is the first list with every item doubled. */
+check([],[]).
+------------------------------
+check([],[]).
+check([X|Xs],[Y|Ys]) :- Y is X * 2, check(Xs,Ys).
+|]
+
+-- a submission that fails the second specification
+failingSubmission :: [ProgramClause]
+failingSubmission = case consultString "check([],[])." of
+  Left err -> error $ "failed to parse the failing submission: " ++ show err
+  Right prog -> prog
+
+cutOffName :: CutOffPoint -> String
+cutOffName = \case
+  NoCutOff -> "none"
+  CutOffBeforeTests -> "before-tests"
+  CutOffBeforeTestRunner -> "before-test-runner"
+  CutOffBeforeAfterTests -> "before-after-tests"
+  CutOffBeforeRedundantCode -> "before-redundant-code"
+
+rejectsSubmission :: CutOffPoint -> IO Bool
+rejectsSubmission cutOff = do
+  let inst = toInstance $ "cutOffChecks: " ++ cutOffName cutOff ++ "\n" ++ cutOffTaskConfig
+  result <-
+    try (checkTask (fail . show) (\_ -> pure ()) (const $ pure ()) inst failingSubmission)
+      :: IO (Either IOException ())
+  pure $ isLeft result
 
 spec :: Spec
 spec = describe "ExampleConfig" $ do
@@ -103,3 +141,41 @@ codeAnalysis:
           , inlining = InliningConfig (Just (WithSeverity Hint (), AfterTests))
           } -> True
         _ -> False
+
+  describe "cutOffChecks" $ do
+    it "lets a failing submission through when the checks are cut before the test runner" $
+      rejectsSubmission CutOffBeforeTestRunner `shouldReturn` False
+    it "rejects a failing submission when no cut-off is set" $
+      rejectsSubmission NoCutOff `shouldReturn` True
+    it "parses every cut-off value the configuration documents" $ do
+      let cases =
+            [ (NoCutOff, "none")
+            , (CutOffBeforeTests, "before-tests")
+            , (CutOffBeforeTestRunner, "before-test-runner")
+            , (CutOffBeforeAfterTests, "before-after-tests")
+            , (CutOffBeforeRedundantCode, "before-redundant-code")
+            ]
+          parsed value =
+            cutOffChecks $ taskConfig $ toInstance $ "cutOffChecks: " ++ value ++ "\n" ++ cutOffTaskConfig
+      pure (map (parsed . snd) cases) `shouldReturn` map fst cases
+    it "still rejects a failing sample solution when a cut-off is set" $ do
+      let badSample =
+            [RS.r|
+specifications:
+  - 'check([],[])'
+  - 'check([1],[2])'
+------------------------------
+/* Define the predicate check/2, which holds when the second list is the first list with every item doubled. */
+check([],[]).
+------------------------------
+check([],[]).
+|]
+      result <- evaluateVerify $ "cutOffChecks: before-test-runner\n" ++ badSample
+      result `shouldSatisfy` \case
+        Right () -> False
+        Left msg -> "Failure during check of sample solution" `isInfixOf` msg
+    it "rejects an unknown cut-off value" $ do
+      result <- evaluateVerify $ "cutOffChecks: before-lunch\n" ++ cutOffTaskConfig
+      result `shouldSatisfy` \case
+        Left msg -> "Unknown cutOffChecks value: before-lunch" `isInfixOf` msg
+        Right () -> False

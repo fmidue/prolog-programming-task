@@ -24,8 +24,8 @@ import Data.Data (Typeable)
 import Data.Foldable (toList)
 import Data.Maybe (fromJust, isNothing, listToMaybe)
 import qualified Data.Set as Set (empty, fromList)
-import qualified Data.Text as T (split, unpack)
-import Data.Yaml (FromJSON (..), Object, Value (..), decodeEither', withArray, withObject, (.!=), (.:?))
+import qualified Data.Text as T (Text, split, unpack)
+import Data.Yaml (FromJSON (..), Object, Value (..), decodeEither', withArray, withObject, withText, (.!=), (.:?))
 import Data.Yaml.Aeson (Parser)
 import GHC.Generics (Rep)
 import Prolog.Programming.CodeAnalysis.Config (
@@ -53,6 +53,7 @@ import Prolog.Programming.CodeAnalysis.Types (
 import qualified Prolog.Programming.CodeAnalysis.Types as CA (Severity (..))
 import Prolog.Programming.TypeHelper (FieldNames, recordFieldNames, typeName)
 import Prolog.Programming.Types (
+  CutOffPoint (..),
   Expection (..),
   Include (..),
   IncludeHidden,
@@ -76,6 +77,26 @@ rejectUnknownFields known obj =
     $ "Unknown or forbidden fields: " ++ intercalate ", " unknown
   where
     unknown = filter (`notElem` known) $ map toString $ KM.keys obj
+
+cutOffNames :: [(T.Text, CutOffPoint)]
+cutOffNames =
+  [ ("none", NoCutOff)
+  , ("before-tests", CutOffBeforeTests)
+  , ("before-test-runner", CutOffBeforeTestRunner)
+  , ("before-after-tests", CutOffBeforeAfterTests)
+  , ("before-redundant-code", CutOffBeforeRedundantCode)
+  ]
+
+instance FromJSON CutOffPoint where
+  parseJSON = withText "CutOffPoint" $ \t ->
+    case lookup t cutOffNames of
+      Just point -> pure point
+      Nothing ->
+        fail $
+          "Unknown cutOffChecks value: "
+            ++ T.unpack t
+            ++ "; use one of "
+            ++ intercalate ", " (map (T.unpack . fst) cutOffNames)
 
 instance FromJSON TreeStyle where
   parseJSON (String "query") = pure QueryStyle
@@ -234,6 +255,7 @@ instance FromJSON TaskConfig where
       <*> v .:? "specifications" .!= []
       <*> v .:? "rigorousValidation" .!= True
       <*> v .:? "errorOnFirstTimeout" .!= False
+      <*> v .:? "cutOffChecks" .!= NoCutOff
 
 parseInstance :: String -> Either ParseError TaskInstance
 parseInstance = parse (configuration <* eof) "(config)"

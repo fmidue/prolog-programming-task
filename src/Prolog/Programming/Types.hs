@@ -22,6 +22,19 @@ type TimeoutDuration = Int
 data TreeStyle = QueryStyle | ResolutionStyle
   deriving (Data, Generic, Reader, Show, ToDoc)
 
+{- | The stage at which grading stops. Every check that comes before the point
+still runs; every later check is skipped, which makes grading cheaper. The
+constructors are ordered from the earliest cut to no cut at all, so
+@cutOffChecks <= p@ means "stage p is skipped".
+-}
+data CutOffPoint
+  = CutOffBeforeTests
+  | CutOffBeforeTestRunner
+  | CutOffBeforeAfterTests
+  | CutOffBeforeRedundantCode
+  | NoCutOff
+  deriving (Data, Eq, Generic, Ord, Reader, Show, ToDoc)
+
 type IncludeTask = Include ()
 
 type IncludeHidden = Include Void
@@ -44,6 +57,7 @@ data TaskConfig = TaskConfig {
   , specifications :: [Spec]
   , rigorousValidation :: Bool
   , errorOnFirstTimeout :: Bool
+  , cutOffChecks :: CutOffPoint
   }
   deriving (Data, Generic, Reader, Show, ToDoc)
 

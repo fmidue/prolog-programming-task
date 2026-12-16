@@ -1,0 +1,22 @@
+packages: .
+
+source-repository-package
+  type: git
+  location: https://github.com/fmidue/prolog
+  tag: 96d2ff0cc2d26ada866487c7ccf4d43a0f419153
+
+source-repository-package
+  type: git
+  location: https://github.com/fmidue/prolog-graph-lib
+  tag: 3200aea5c3289a89f18559bd37d0ec67ac57a8cb
+
+source-repository-package
+  type: git
+  location: https://git.uni-due.de/fmi/autotool-dev
+  tag: 06978a67cff507ffd5ceb1d4cbc280efafd78fb3
+  subdir: base
+  subdir: data
+  subdir: reader
+  subdir: todoc
+  subdir: transport
+  subdir: util
